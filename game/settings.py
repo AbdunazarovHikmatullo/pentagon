@@ -28,3 +28,15 @@ class DisplaySettings:
     kingdom_capture_duration: float = 7.0
     enemy_defense_radius: float = 320.0
     enemy_attack_radius: float = 900.0
+
+    # UI / HUD Settings (Glassmorphism)
+    hud_glass_bg: tuple[int, int, int, int] = (30, 35, 45, 140)
+    hud_glass_border: tuple[int, int, int, int] = (200, 210, 230, 100)
+    hud_glass_hover: tuple[int, int, int, int] = (60, 80, 110, 180)
+    hud_text_color: tuple[int, int, int] = (245, 248, 250)
+    
+    # Currency Colors
+    color_diamond: tuple[int, int, int] = (0, 240, 255)
+    color_gold: tuple[int, int, int] = (255, 215, 0)
+    color_silver: tuple[int, int, int] = (192, 192, 192)
+    color_copper: tuple[int, int, int] = (205, 127, 50)

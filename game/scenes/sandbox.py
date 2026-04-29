@@ -24,26 +24,54 @@ class SandboxScene(BaseScene):
         self.is_drag_selecting = False
         self.last_drag_mouse_position = pygame.Vector2()
         self.left_mouse_down_screen_position = pygame.Vector2()
+        self.mouse_pos = pygame.Vector2()
         self.font = pygame.font.SysFont("arial", 20)
         self.button_font = pygame.font.SysFont("arial", 18)
+        self.small_font = pygame.font.SysFont("arial", 14)
+        
         self.minimap_rect = pygame.Rect(
             round(self.screen_size.x) - settings.minimap_size[0] - settings.minimap_margin,
             settings.minimap_margin,
             settings.minimap_size[0],
             settings.minimap_size[1],
         )
-        self.attack_all_button_rect = pygame.Rect(24, 130, 130, 36)
-        self.defend_all_button_rect = pygame.Rect(164, 130, 130, 36)
+        
+        # HUD Panels (Glass positions)
+        self.top_left_panel_rect = pygame.Rect(16, 16, 480, 42)
+        
+        # Bottom center panel for recruitment
+        recruit_panel_width = 800
+        self.bottom_panel_rect = pygame.Rect(
+            (self.screen_size.x - recruit_panel_width) // 2,
+            self.screen_size.y - 110,
+            recruit_panel_width,
+            90
+        )
+        
+        # Command buttons (integrated or nearby)
+        self.attack_all_button_rect = pygame.Rect(self.bottom_panel_rect.left + 16, self.bottom_panel_rect.top + 16, 110, 32)
+        self.defend_all_button_rect = pygame.Rect(self.bottom_panel_rect.left + 16, self.bottom_panel_rect.top + 52, 110, 32)
+        
+        btn_start_x = self.bottom_panel_rect.left + 140
+        btn_y = self.bottom_panel_rect.top + 16
+        btn_w = 150
+        btn_h = 42
+        
         self.recruit_button_rects = {
-            "worker": pygame.Rect(24, 176, 130, 34),
-            "soldier": pygame.Rect(164, 176, 130, 34),
-            "raider": pygame.Rect(24, 218, 130, 34),
-            "guardian": pygame.Rect(164, 218, 130, 34),
+            "worker": pygame.Rect(btn_start_x, btn_y, btn_w, btn_h),
+            "soldier": pygame.Rect(btn_start_x + btn_w + 12, btn_y, btn_w, btn_h),
+            "raider": pygame.Rect(btn_start_x + (btn_w + 12) * 2, btn_y, btn_w, btn_h),
+            "guardian": pygame.Rect(btn_start_x + (btn_w + 12) * 3, btn_y, btn_w, btn_h),
         }
         self.world = GameWorld(settings)
         self._center_camera_on(self.world.world_size / 2)
 
     def handle_event(self, event: pygame.event.Event) -> None:
+        if event.type == pygame.MOUSEMOTION:
+            self.mouse_pos = pygame.Vector2(event.pos)
+            self._handle_mouse_motion(event)
+            return
+
         if event.type == pygame.KEYDOWN:
             self._handle_key_down(event)
             return
@@ -59,9 +87,6 @@ class SandboxScene(BaseScene):
         if event.type == pygame.MOUSEBUTTONUP:
             self._handle_mouse_button_up(event)
             return
-
-        if event.type == pygame.MOUSEMOTION:
-            self._handle_mouse_motion(event)
 
     def update(self, dt: float) -> None:
         self.world.update(dt)
@@ -296,33 +321,51 @@ class SandboxScene(BaseScene):
         for kingdom in self.world.kingdoms.values():
             screen_position = (kingdom.position - self.camera_position) * self.zoom
             center = (round(screen_position.x), round(screen_position.y))
-            base_radius = max(18, round(kingdom.radius * self.zoom))
-            inner_radius = max(10, round(base_radius * 0.55))
-            pulse_radius = base_radius + min(round(kingdom.budget_per_second / 4), 16)
+            base_size = max(18, round(kingdom.radius * self.zoom))
+            inner_size = max(10, round(base_size * 0.45))
+            
+            # Kingdom Square Area
+            rect = pygame.Rect(center[0] - base_size, center[1] - base_size, base_size * 2, base_size * 2)
+            
+            # Semi-transparent background for the zone
+            zone_overlay = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
+            zone_color = (*kingdom.color, 30) # Very subtle
+            pygame.draw.rect(zone_overlay, zone_color, (0, 0, rect.width, rect.height))
+            surface.blit(zone_overlay, rect.topleft)
 
-            pygame.draw.circle(surface, kingdom.color, center, inner_radius)
-            pygame.draw.circle(surface, self.settings.kingdom_border_color, center, base_radius, 3)
-            pygame.draw.circle(surface, kingdom.color, center, pulse_radius, 1)
+            # Main square (Core)
+            inner_rect = pygame.Rect(center[0] - inner_size, center[1] - inner_size, inner_size * 2, inner_size * 2)
+            pygame.draw.rect(surface, kingdom.color, inner_rect)
+            
+            # Border
+            pygame.draw.rect(surface, self.settings.kingdom_border_color, rect, 3)
+            
+            # Decorative pulsing outer border
+            pulse_offset = min(round(kingdom.budget_per_second / 3), 20)
+            pulse_size = base_size + pulse_offset
+            pulse_rect = pygame.Rect(center[0] - pulse_size, center[1] - pulse_size, pulse_size * 2, pulse_size * 2)
+            pygame.draw.rect(surface, (*kingdom.color, 150), pulse_rect, 1)
 
             for base_position in kingdom.economic_base_positions:
                 base_screen_position = (base_position - self.camera_position) * self.zoom
+                b_size = round(14 * self.zoom)
                 base_rect = pygame.Rect(
-                    round(base_screen_position.x) - 10,
-                    round(base_screen_position.y) - 10,
-                    20,
-                    20,
+                    round(base_screen_position.x) - b_size,
+                    round(base_screen_position.y) - b_size,
+                    b_size * 2,
+                    b_size * 2,
                 )
                 pygame.draw.rect(surface, self.settings.kingdom_economic_base_color, base_rect)
                 pygame.draw.rect(surface, self.settings.kingdom_border_color, base_rect, 2)
 
-            label = f"{kingdom.name} [{round(kingdom.budget_per_second, 1)}/s]"
+            label = f"{kingdom.name.upper()} [{round(kingdom.budget_per_second, 1)}/s]"
             label_surface = self.font.render(label, True, self.settings.kingdom_label_color)
             label_position = (
                 center[0] - label_surface.get_width() // 2,
-                center[1] - base_radius - 28,
+                center[1] - base_size - 32,
             )
             surface.blit(label_surface, label_position)
-            self._draw_capture_progress(surface, kingdom, center, base_radius)
+            self._draw_capture_progress(surface, kingdom, center, base_size)
 
     def _make_screen_rect(self, start: pygame.Vector2, end: pygame.Vector2) -> pygame.Rect:
         left = round(min(start.x, end.x))
@@ -338,77 +381,216 @@ class SandboxScene(BaseScene):
         height = max(1, round(abs(end.y - start.y)))
         return pygame.Rect(left, top, width, height)
 
-    def _draw_selected_unit_stats(self, surface: pygame.Surface) -> None:
-        primary_unit = self.world.unit_manager.primary_selected_unit
-        if primary_unit is None:
-            return
+    def _draw_hud(self, surface: pygame.Surface) -> None:
+        # Draw Glass Panels
+        self._draw_glass_panel(surface, self.top_left_panel_rect)
+        self._draw_glass_panel(surface, self.bottom_panel_rect)
 
-        lines = [
-            f"Unit: {primary_unit.archetype.name}",
-            f"HP: {round(primary_unit.health)}/{primary_unit.max_health}",
-            f"Speed: {round(primary_unit.speed)}",
-            f"Size: {primary_unit.radius}",
-            f"Damage: {round(primary_unit.damage)}",
-            f"Mode: {primary_unit.behavior_mode}",
-        ]
+        player_kingdom = self.world.player_kingdom
+        
+        # Draw Wallet (Top Left Panel)
+        if player_kingdom is not None:
+            self._draw_wallet(surface, player_kingdom)
 
-        start_y = 24
-        for index, line in enumerate(lines):
-            text_surface = self.font.render(line, True, self.settings.kingdom_label_color)
-            surface.blit(text_surface, (24, start_y + index * 22))
+        # Draw Recruitment & Global Commands (Bottom Panel)
+        self._draw_global_command_buttons(surface)
+        
+        # Unit Info Tooltip or Selected Info
+        self._draw_unit_info_panels(surface)
+
+        # Help Text (Bottom Right, subtle)
+        help_text = "LMB: Drag | RMB: Move/Attack | A/D: Modes"
+        text_surface = self.small_font.render(help_text, True, (140, 150, 160))
+        surface.blit(text_surface, (round(self.screen_size.x) - text_surface.get_width() - 24, round(self.screen_size.y) - 24))
+
+    def _draw_glass_panel(self, surface: pygame.Surface, rect: pygame.Rect) -> None:
+        # Create a temporary surface for the glass effect
+        overlay = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
+        pygame.draw.rect(overlay, self.settings.hud_glass_bg, (0, 0, rect.width, rect.height), border_radius=12)
+        
+        # Inner glow / border
+        pygame.draw.rect(overlay, self.settings.hud_glass_border, (0, 0, rect.width, rect.height), 2, border_radius=12)
+        
+        surface.blit(overlay, rect.topleft)
+
+    def _draw_wallet(self, surface: pygame.Surface, kingdom) -> None:
+        player_wallet = kingdom.wallet.snapshot()
+        curr_x = self.top_left_panel_rect.left + 16
+        curr_y = self.top_left_panel_rect.top + 10
+        
+        currency_colors = {
+            "diamond": self.settings.color_diamond,
+            "gold": self.settings.color_gold,
+            "silver": self.settings.color_silver,
+            "copper": self.settings.color_copper
+        }
+        
+        for currency in CURRENCY_ORDER:
+            amount = player_wallet[currency]
+            color = currency_colors.get(currency, (200, 200, 200))
+            
+            # Icon (Glow circle)
+            pygame.draw.circle(surface, (*color, 180), (curr_x + 8, curr_y + 10), 6)
+            pygame.draw.circle(surface, (255, 255, 255, 100), (curr_x + 8, curr_y + 10), 7, 1)
+            
+            # Amount
+            text = f"{amount}"
+            text_surf = self.button_font.render(text, True, self.settings.hud_text_color)
+            surface.blit(text_surf, (curr_x + 22, curr_y - 2))
+            
+            curr_x += text_surf.get_width() + 36
+
+        # Income (aligned to the right of the panel)
+        income_text = f"+{round(kingdom.budget_per_second, 1)}/s"
+        income_surf = self.small_font.render(income_text, True, (120, 240, 160))
+        surface.blit(income_surf, (self.top_left_panel_rect.right - income_surf.get_width() - 16, curr_y + 2))
 
     def _draw_global_command_buttons(self, surface: pygame.Surface) -> None:
         self._draw_button(
             surface,
             self.attack_all_button_rect,
-            "All Attack",
-            fill_color=(120, 52, 52),
-            border_color=(220, 90, 90),
+            "ATTACK ALL",
+            fill_color=(100, 40, 40, 120),
+            border_color=(200, 100, 100, 180),
+            hover_color=(140, 60, 60, 200)
         )
         self._draw_button(
             surface,
             self.defend_all_button_rect,
-            "All Defend",
-            fill_color=(40, 74, 54),
-            border_color=(90, 190, 130),
+            "DEFEND ALL",
+            fill_color=(40, 80, 60, 120),
+            border_color=(100, 200, 140, 180),
+            hover_color=(60, 120, 90, 200)
         )
         self._draw_recruitment_buttons(surface)
 
     def _draw_recruitment_buttons(self, surface: pygame.Surface) -> None:
         player_kingdom = self.world.player_kingdom
+        
         for unit_type_id, rect in self.recruit_button_rects.items():
             archetype = self.world.unit_manager.get_archetype(unit_type_id)
             can_afford = player_kingdom is not None and player_kingdom.wallet.can_afford(archetype.cost)
-            fill_color = (52, 62, 78) if can_afford else (40, 40, 40)
-            border_color = (135, 160, 210) if can_afford else (90, 90, 90)
-            self._draw_button(surface, rect, archetype.name, fill_color, border_color)
-            cost_surface = self.button_font.render(
-                self._format_cost(archetype.cost),
-                True,
-                (210, 215, 220) if can_afford else (120, 120, 120),
-            )
-            cost_position = (
-                rect.centerx - cost_surface.get_width() // 2,
-                rect.bottom + 2,
-            )
-            surface.blit(cost_surface, cost_position)
+            
+            if not can_afford:
+                fill = (50, 50, 60, 80)
+                border = (100, 100, 110, 100)
+                hover = fill
+            else:
+                fill = self.settings.hud_glass_bg
+                border = self.settings.hud_glass_border
+                hover = self.settings.hud_glass_hover
+
+            self._draw_button(surface, rect, archetype.name.upper(), fill, border, hover)
+            self._draw_unit_cost_compact(surface, archetype.cost, rect.bottom + 4, rect.centerx)
 
     def _draw_button(
         self,
         surface: pygame.Surface,
         rect: pygame.Rect,
         label: str,
-        fill_color: tuple[int, int, int],
-        border_color: tuple[int, int, int],
+        fill_color: tuple[int, int, int, int],
+        border_color: tuple[int, int, int, int],
+        hover_color: tuple[int, int, int, int] | None = None,
     ) -> None:
-        pygame.draw.rect(surface, fill_color, rect, border_radius=8)
-        pygame.draw.rect(surface, border_color, rect, 2, border_radius=8)
-        text_surface = self.button_font.render(label, True, (240, 240, 240))
+        is_hovered = rect.collidepoint(self.mouse_pos)
+        actual_fill = (hover_color if is_hovered and hover_color else fill_color)
+        
+        # Alpha surface for button
+        btn_surf = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
+        pygame.draw.rect(btn_surf, actual_fill, (0, 0, rect.width, rect.height), border_radius=8)
+        pygame.draw.rect(btn_surf, border_color, (0, 0, rect.width, rect.height), 2, border_radius=8)
+        
+        surface.blit(btn_surf, rect.topleft)
+
+        text_surface = self.small_font.render(label, True, self.settings.hud_text_color)
         text_position = (
             rect.centerx - text_surface.get_width() // 2,
             rect.centery - text_surface.get_height() // 2,
         )
         surface.blit(text_surface, text_position)
+
+    def _draw_unit_info_panels(self, surface: pygame.Surface) -> None:
+        hovered_type = None
+        for unit_type_id, rect in self.recruit_button_rects.items():
+            if rect.collidepoint(self.mouse_pos):
+                hovered_type = unit_type_id
+                break
+        
+        if hovered_type:
+            archetype = self.world.unit_manager.get_archetype(hovered_type)
+            # Position tooltip above the hovered button
+            tip_x = self.recruit_button_rects[hovered_type].left
+            tip_y = self.recruit_button_rects[hovered_type].top - 130
+            self._draw_info_tooltip(surface, archetype, (tip_x, tip_y))
+        else:
+            self._draw_selected_unit_stats(surface)
+
+    def _draw_info_tooltip(self, surface: pygame.Surface, archetype, pos: tuple[int, int]) -> None:
+        rect = pygame.Rect(pos[0], pos[1], 180, 110)
+        self._draw_glass_panel(surface, rect)
+        
+        title = self.small_font.render(archetype.name.upper(), True, (255, 255, 255))
+        surface.blit(title, (rect.x + 12, rect.y + 10))
+        
+        stats = [
+            f"Health: {archetype.stats.max_health}",
+            f"Damage: {archetype.stats.damage}",
+            f"Range: {archetype.stats.attack_range}"
+        ]
+        
+        for i, s in enumerate(stats):
+            s_surf = self.small_font.render(s, True, (200, 210, 220))
+            surface.blit(s_surf, (rect.x + 12, rect.y + 35 + i * 18))
+
+    def _draw_selected_unit_stats(self, surface: pygame.Surface) -> None:
+        primary_unit = self.world.unit_manager.primary_selected_unit
+        if primary_unit is None:
+            return
+
+        rect = pygame.Rect(24, round(self.screen_size.y) - 200, 160, 110)
+        self._draw_glass_panel(surface, rect)
+
+        lines = [
+            f"{primary_unit.archetype.name.upper()}",
+            f"HP: {round(primary_unit.health)}/{primary_unit.max_health}",
+            f"MODE: {primary_unit.behavior_mode.upper()}",
+        ]
+
+        for i, line in enumerate(lines):
+            text_surf = self.small_font.render(line, True, (230, 240, 255))
+            surface.blit(text_surf, (rect.x + 12, rect.y + 12 + i * 22))
+
+    def _draw_unit_cost_compact(self, surface: pygame.Surface, cost, y: int, center_x: int) -> None:
+        currency_colors = {
+            "diamond": self.settings.color_diamond,
+            "gold": self.settings.color_gold,
+            "silver": self.settings.color_silver,
+            "copper": self.settings.color_copper
+        }
+        
+        active_costs = []
+        for currency in CURRENCY_ORDER:
+            val = getattr(cost, currency)
+            if val > 0:
+                active_costs.append((currency, val))
+        
+        if not active_costs:
+            text = self.small_font.render("FREE", True, (150, 255, 150))
+            surface.blit(text, (center_x - text.get_width() // 2, y))
+            return
+
+        total_w = 0
+        renders = []
+        for curr, val in active_costs:
+            surf = self.small_font.render(str(val), True, (220, 230, 240))
+            renders.append((surf, currency_colors[curr]))
+            total_w += surf.get_width() + 14
+        
+        start_x = center_x - (total_w - 4) // 2
+        for surf, color in renders:
+            surface.blit(surf, (start_x, y))
+            pygame.draw.circle(surface, color, (start_x + surf.get_width() + 6, y + 8), 4)
+            start_x += surf.get_width() + 14
 
     def _draw_selected_paths(self, surface: pygame.Surface) -> None:
         selected_units = self.world.unit_manager.selected_units
@@ -442,60 +624,21 @@ class SandboxScene(BaseScene):
             self.world.selection.set_selected_behavior_mode("defend")
             return
 
-    def _draw_hud(self, surface: pygame.Surface) -> None:
-        player_kingdom = self.world.player_kingdom
-        enemy_kingdom = self.world.enemy_kingdom
-        help_text = (
-            "LMB enemy: attack  |  A: attack mode  |  D: defend mode  |  RMB: clear  |  MMB drag: camera"
-        )
-        text_surface = self.font.render(help_text, True, (215, 220, 225))
-        text_position = (24, round(self.screen_size.y) - 40)
-        surface.blit(text_surface, text_position)
-        player_income = round(player_kingdom.budget_per_second, 1) if player_kingdom is not None else 0.0
-        enemy_income = round(enemy_kingdom.budget_per_second, 1) if enemy_kingdom is not None else 0.0
-        kingdom_text = (
-            f"Your income: {player_income}/s  |  "
-            f"Enemy income: {enemy_income}/s"
-        )
-        kingdom_surface = self.font.render(kingdom_text, True, self.settings.kingdom_label_color)
-        surface.blit(kingdom_surface, (24, round(self.screen_size.y) - 72))
-
-        player_wallet = player_kingdom.wallet.snapshot() if player_kingdom is not None else {
-            currency: 0 for currency in CURRENCY_ORDER
-        }
-        wallet_label = "  ".join(
-            f"{currency[:3].upper()}: {player_wallet[currency]}"
-            for currency in CURRENCY_ORDER
-        )
-        wallet_surface = self.font.render(wallet_label, True, self.settings.kingdom_label_color)
-        surface.blit(wallet_surface, (24, 100))
-
-        self._draw_global_command_buttons(surface)
-        self._draw_selected_unit_stats(surface)
-
-    def _format_cost(self, cost) -> str:
-        parts: list[str] = []
-        for currency in CURRENCY_ORDER:
-            value = getattr(cost, currency)
-            if value > 0:
-                parts.append(f"{value}{currency[0].upper()}")
-        return " ".join(parts) if parts else "Free"
-
     def _draw_capture_progress(
         self,
         surface: pygame.Surface,
         kingdom,
         center: tuple[int, int],
-        base_radius: int,
+        base_size: int,
     ) -> None:
         if kingdom.capture_target_empire_id is None or kingdom.capture_progress <= 0:
             return
 
         progress_ratio = min(1.0, kingdom.capture_progress / self.settings.kingdom_capture_duration)
-        bar_width = max(48, base_radius * 2)
+        bar_width = max(48, base_size * 2)
         bar_height = 6
         bar_left = center[0] - bar_width // 2
-        bar_top = center[1] + base_radius + 12
+        bar_top = center[1] + base_size + 12
         fill_width = round(bar_width * progress_ratio)
         target_color = self.world.empires[kingdom.capture_target_empire_id].color
 

@@ -14,7 +14,7 @@ class Kingdom:
     name: str
     position: pygame.Vector2
     color: tuple[int, int, int]
-    radius: int = 90
+    radius: int = 160
     wallet: CurrencyWallet | None = None
     base_budget_per_second: float = 0.0
     captured_kingdom_count: int = 1
@@ -27,6 +27,14 @@ class Kingdom:
     def __post_init__(self) -> None:
         if self.wallet is None:
             self.wallet = CurrencyWallet()
+
+    def get_rect(self) -> pygame.Rect:
+        return pygame.Rect(
+            round(self.position.x - self.radius),
+            round(self.position.y - self.radius),
+            self.radius * 2,
+            self.radius * 2,
+        )
 
     @property
     def budget_per_second(self) -> float:

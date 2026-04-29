@@ -181,6 +181,13 @@ class UnitManager:
                 selected.append(unit)
         return selected
 
+    def get_all_units_in_rect(self, world_rect: pygame.Rect) -> list[Microbot]:
+        units_in_rect: list[Microbot] = []
+        for unit in self.units:
+            if world_rect.collidepoint(unit.position.x, unit.position.y):
+                units_in_rect.append(unit)
+        return units_in_rect
+
     def command_move_selected(
         self,
         target: pygame.Vector2,

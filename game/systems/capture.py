@@ -25,7 +25,7 @@ class KingdomCaptureSystem:
             self._update_kingdom_capture(kingdom, dt)
 
     def _update_kingdom_capture(self, kingdom: Kingdom, dt: float) -> None:
-        nearby_units = self.unit_manager.get_units_in_radius(kingdom.position, kingdom.radius)
+        nearby_units = self.unit_manager.get_all_units_in_rect(kingdom.get_rect())
         owner_units = [unit for unit in nearby_units if unit.empire_id == kingdom.empire_id]
         invaders = [unit for unit in nearby_units if unit.empire_id != kingdom.empire_id]
 
